@@ -1,0 +1,176 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Creator Studio</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10131c;color:white;font-family:Arial,sans-serif}
+header{padding:16px;background:#191f2e;display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:19px;font-weight:bold;color:#70a5ff}
+button{background:#252e41;color:white;border:1px solid #394761;padding:11px;border-radius:9px;margin:3px;font-size:14px}
+button:active{background:#426cc1}
+main{padding:12px;max-width:900px;margin:auto}
+h2{font-size:20px}
+.panel{background:#191f2e;border:1px solid #303b50;border-radius:12px;padding:12px;margin-bottom:12px}
+#scene{height:330px;width:100%;background:#080d18;border-radius:10px;overflow:hidden}
+#scene canvas{display:block}
+.tools{display:flex;flex-wrap:wrap;gap:5px}
+.tool{flex:1;min-width:95px}
+input{background:#101722;color:white;border:1px solid #394761;padding:10px;border-radius:8px;width:100%}
+.status{color:#8da5c8;font-size:13px}
+footer{text-align:center;color:#8391a9;padding:20px}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">🎮 GAME CREATOR STUDIO</div>
+<button onclick="playGame()" id="play">▶ Jugar</button>
+</header>
+<main>
+<div class="panel">
+<h2>Mi primer videojuego</h2>
+<div class="status">Proyecto de aventura 3D · Editor visual</div>
+</div>
+<div class="panel">
+<h2>🌎 Editor de escenas</h2>
+<div id="scene"></div>
+<p class="status" id="message">Escena lista. ¡Agrega tu primer objeto!</p>
+</div>
+<div class="panel">
+<h2>🧰 Crear objetos</h2>
+<div class="tools">
+<button class="tool" onclick="addCube()">🧊 Cubo</button>
+<button class="tool" onclick="addSphere()">⚽ Esfera</button>
+<button class="tool" onclick="addFloor()">🟩 Suelo</button>
+<button class="tool" onclick="removeObject()">🗑️ Eliminar</button>
+</div>
+</div>
+<div class="panel">
+<h2>🎨 Propiedades del objeto</h2>
+<p class="status">Color</p>
+<input type="color" id="color" value="#3399ff" onchange="changeColor(this.value)">
+<p class="status">Tamaño</p>
+<input type="range" min="0.5" max="3" step="0.1" value="1" oninput="changeSize(this.value)">
+</div>
+<div class="panel">
+<h2>📁 Objetos de la escena</h2>
+<div id="objects" class="status">Todavía no hay objetos.</div>
+</div>
+<div class="panel">
+<h2>⚙️ Herramientas</h2>
+<div class="tools">
+<button class="tool" onclick="resetScene()">↻ Reiniciar escena</button>
+<button class="tool" onclick="saveProject()">💾 Guardar proyecto</button>
+</div>
+<p class="status" id="saveStatus">Proyecto sin guardar.</p>
+</div>
+</main>
+<footer>Game Creator Studio · Tu imaginación crea el juego</footer>
+<script>
+let scene,camera,renderer,selected=null;
+let objects=[],playing=false;
+function init(){
+scene=new THREE.Scene();
+scene.background=new THREE.Color(0x080d18);
+camera=new THREE.PerspectiveCamera(60,1,0.1,100);
+camera.position.set(5,5,7);
+camera.lookAt(0,0,0);
+renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+document.getElementById("scene").appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x444466,2));
+let light=new THREE.DirectionalLight(0xffffff,2);
+light.position.set(5,8,5);
+scene.add(light);
+scene.add(new THREE.GridHelper(20,20,0x557799,0x29374b));
+resize();
+window.addEventListener("resize",resize);
+renderer.domElement.addEventListener("pointerdown",selectObject);
+animate();
+}
+function resize(){
+if(!renderer)return;
+let el=document.getElementById("scene");
+camera.aspect=el.clientWidth/el.clientHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(el.clientWidth,el.clientHeight);
+}
+function animate(){
+requestAnimationFrame(animate);
+if(playing && selected)selected.rotation.y+=0.01;
+renderer.render(scene,camera);
+}
+function addObject(geometry,name){
+let material=new THREE.MeshStandardMaterial({color:document.getElementById("color").value});
+let mesh=new THREE.Mesh(geometry,material);
+mesh.position.y=name==="Suelo"?-0.1:0.7;
+scene.add(mesh);
+objects.push({mesh,name});
+selected=mesh;
+updateObjects();
+message("¡"+name+" agregado!");
+}
+function addCube(){addObject(new THREE.BoxGeometry(1,1,1),"Cubo")}
+function addSphere(){addObject(new THREE.SphereGeometry(0.7,32,24),"Esfera")}
+function addFloor(){
+let mesh=new THREE.Mesh(new THREE.BoxGeometry(5,0.2,5),new THREE.MeshStandardMaterial({color:0x38a65b}));
+mesh.position.y=-0.1;
+scene.add(mesh);
+objects.push({mesh,name:"Suelo"});
+selected=mesh;
+updateObjects();
+message("¡Suelo agregado!");
+}
+function removeObject(){
+if(!selected){message("Selecciona un objeto primero.");return}
+scene.remove(selected);
+objects=objects.filter(o=>o.mesh!==selected);
+selected=null;
+updateObjects();
+message("Objeto eliminado.");
+}
+function changeColor(color){if(selected)selected.material.color.set(color)}
+function changeSize(value){if(selected)selected.scale.setScalar(Number(value))}
+function selectObject(event){
+let rect=renderer.domElement.getBoundingClientRect();
+let mouse=new THREE.Vector2(((event.clientX-rect.left)/rect.width)*2-1,-((event.clientY-rect.top)/rect.height)*2+1);
+let ray=new THREE.Raycaster();
+ray.setFromCamera(mouse,camera);
+let hits=ray.intersectObjects(objects.map(o=>o.mesh));
+if(hits.length){
+selected=hits[0].object;
+document.getElementById("color").value="#"+selected.material.color.getHexString();
+message("Objeto seleccionado.");
+}
+}
+function updateObjects(){
+let el=document.getElementById("objects");
+el.innerHTML=objects.length?objects.map((o,i)=>"<div>🔹 "+(i+1)+". "+o.name+"</div>").join(""):"Todavía no hay objetos.";
+}
+function message(text){document.getElementById("message").textContent=text}
+function playGame(){
+playing=!playing;
+document.getElementById("play").textContent=playing?"⏸ Pausar":"▶ Jugar";
+message(playing?"¡Tu juego está en marcha!":"Juego pausado.");
+}
+function resetScene(){
+objects.forEach(o=>scene.remove(o.mesh));
+objects=[];
+selected=null;
+playing=false;
+document.getElementById("play").textContent="▶ Jugar";
+updateObjects();
+message("Escena reiniciada.");
+}
+function saveProject(){
+localStorage.setItem("gameCreatorObjects",JSON.stringify(objects.map(o=>({name:o.name,color:"#"+o.mesh.material.color.getHexString(),position:o.mesh.position.toArray(),scale:o.mesh.scale.toArray()}))));
+document.getElementById("saveStatus").textContent="¡Proyecto guardado en este dispositivo!";
+}
+init();
+</script>
+</body>
+</html>
